@@ -14,6 +14,9 @@ struct ContentView: View {
     @State private var countdown = 0
     @State private var busy = false
     @State private var pinchStart: CGFloat?
+    @State private var focusBox: CGPoint?
+    @State private var focusScale: CGFloat = 1
+    @State private var focusID = UUID()
 
     private var look: Preset { Presets.all[m.presetIndex] }
     private let amber = Color(hex: 0xFF9A3C)
@@ -63,19 +66,27 @@ struct ContentView: View {
 
     private var caption: String {
         if m.first != nil { return "ambil foto kedua" }
-        return look.name + String(format: " · %.1f×", Double(m.zoom))
+        return look.name
     }
 
     private func finder(_ w: CGFloat) -> some View {
         let h = w * 1.5
         return ZStack {
             MetalPreview(renderer: m.renderer)
-            if look.square {
-                VStack(spacing: 0) {
-                    Color.black.opacity(0.6)
-                    Color.clear.frame(height: w)
-                    Color.black.opacity(0.6)
+            if look.square || m.zoom > 1.01 {
+                let bw = w / m.zoom
+                let bh = (look.square ? w : h) / m.zoom
+                ZStack {
+                    Color.black.opacity(0.45)
+                    RoundedRectangle(cornerRadius: 14).frame(width: bw, height: bh)
+                        .blendMode(.destinationOut)
                 }
+                .compositingGroup()
+                RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.9), lineWidth: 1.5)
+                    .frame(width: bw, height: bh)
+                Text("\(Int((24 * m.zoom).rounded()))mm")
+                    .font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                    .offset(y: max(-h / 2 + 12, -bh / 2 - 10))
             }
             VStack(alignment: .trailing, spacing: 8) {
                 Spacer()
@@ -92,6 +103,11 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
             }
             .padding(12)
+            if let p = focusBox {
+                RoundedRectangle(cornerRadius: 4).stroke(amber, lineWidth: 1.5)
+                    .frame(width: 64, height: 64).scaleEffect(focusScale)
+                    .position(x: p.x, y: p.y).allowsHitTesting(false)
+            }
             if countdown > 0 { Text("\(countdown)").font(.system(size: 96, weight: .semibold)).foregroundColor(.white) }
             Color.white.opacity(blink ? 0.8 : 0).allowsHitTesting(false)
         }
@@ -102,9 +118,28 @@ struct ContentView: View {
             .onChanged { v in
                 let start = pinchStart ?? m.zoom
                 pinchStart = start
-                m.zoom = max(1, min(8, start * v))
+                m.zoom = max(1, min(4, start * v))
             }
             .onEnded { _ in pinchStart = nil })
+        .simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onEnded { v in
+                // dianggap tap kalau jari nyaris tidak bergeser dan bukan lagi pinch
+                guard pinchStart == nil, abs(v.translation.width) < 10, abs(v.translation.height) < 10 else { return }
+                tapFocus(v.location, w, h)
+            })
+    }
+
+    private func tapFocus(_ loc: CGPoint, _ w: CGFloat, _ h: CGFloat) {
+        guard loc.x >= 0, loc.y >= 0, loc.x <= w, loc.y <= h else { return }
+        m.camera.focus(at: CGPoint(x: loc.x / w, y: loc.y / h))
+        focusBox = loc
+        focusScale = 1.4
+        withAnimation(.easeOut(duration: 0.2)) { focusScale = 1 }
+        let id = UUID()
+        focusID = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if focusID == id { withAnimation(.easeOut(duration: 0.3)) { focusBox = nil } }
+        }
     }
 
     private static let stamp: DateFormatter = {

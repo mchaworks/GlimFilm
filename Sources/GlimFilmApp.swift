@@ -18,7 +18,7 @@ final class CamModel: ObservableObject {
     }
     @Published var dateStamp = true
     @Published var flash = false
-    @Published var zoom: CGFloat = 1 { didSet { camera.setZoom(zoom) } }
+    @Published var zoom: CGFloat = 1   // kotak frame: foto di-crop segini
     @Published var ev = 0 { didSet { camera.setBias(Float(ev)) } }
     @Published var timer = 0
     @Published var multi = false { didSet { if !multi { first = nil } } }
@@ -39,6 +39,7 @@ final class CamModel: ObservableObject {
         DispatchQueue.main.async {
             let look = Presets.all[self.presetIndex]
             var p = look.params
+            p.crop = Float(1 / self.zoom)
             p.orient = pos == .front ? 2 : 1
             if !self.flash { p.flash = 0 }
             let ds = self.dateStamp, number = self.shots + 1

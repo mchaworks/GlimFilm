@@ -23,10 +23,21 @@ struct FilmParams {
     var crop: Float = 1
     var orient: Float = 0
     var seed: Float = 0.3
+    var vibrance: Float = 0
+    var highlights: Float = 0
+    var shadows: Float = 0
+    var blacks: Float = 0
+    var bloom: Float = 0
+    var grainSize: Float = 1
+    var grainColor: Float = 0
     var outSize = SIMD2<Float>(0, 0)
     var inSize = SIMD2<Float>(0, 0)
     var shadowTone = SIMD4<Float>(0, 0, 0, 0)
     var lightTone = SIMD4<Float>(0, 0, 0, 0)
+    var hueSat0 = SIMD4<Float>(0, 0, 0, 0)
+    var hueSat1 = SIMD4<Float>(0, 0, 0, 0)
+    var hueShift0 = SIMD4<Float>(0, 0, 0, 0)
+    var hueShift1 = SIMD4<Float>(0, 0, 0, 0)
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -106,8 +117,9 @@ final class Renderer: NSObject, MTKViewDelegate {
     func renderStill(_ pb: CVPixelBuffer, params: FilmParams, square: Bool) -> CGImage? {
         guard let r = texture(from: pb), let cb = queue.makeCommandBuffer() else { return nil }
         // buffer foto landscape: lebar = sisi panjang
-        let h = square ? r.0.height : min(r.0.height, r.0.width * 2 / 3)
-        let w = square ? h : r.0.width
+        let full = square ? r.0.height : min(r.0.height, r.0.width * 2 / 3)
+        let h = Int(Float(full) * params.crop)
+        let w = square ? h : Int(Float(r.0.width) * params.crop)
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         desc.usage = [.shaderRead, .shaderWrite]
         desc.storageMode = .shared
