@@ -48,6 +48,8 @@ final class CameraManager: NSObject, ObservableObject,
         videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
         if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
         if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
+        photoOutput.isHighResolutionCaptureEnabled = true
+        photoOutput.maxPhotoQualityPrioritization = .quality
         session.commitConfiguration()
         updateConnection()
         configured = true
@@ -147,6 +149,8 @@ final class CameraManager: NSObject, ObservableObject,
         sessionQueue.async {
             let fmt: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
             let s = AVCapturePhotoSettings(format: fmt)
+            s.isHighResolutionPhotoEnabled = true
+            s.photoQualityPrioritization = .quality
             if flash && self.photoOutput.supportedFlashModes.contains(.on) { s.flashMode = .on }
             self.photoOutput.capturePhoto(with: s, delegate: self)
         }

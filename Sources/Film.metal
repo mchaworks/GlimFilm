@@ -90,40 +90,42 @@ kernel void film(texture2d<float, access::sample> inTex [[texture(0)]],
     float2 ca = (uv - 0.5) * P.chroma * 0.02 * r2;
     float3 raw = float3(inTex.sample(s, uv + ca).r, inTex.sample(s, uv).g, inTex.sample(s, uv - ca).b);
 
-    // preview polos: langsung tulis, hemat GPU
-    if (P.orient < 0.5) {
-        outTex.write(float4(inTex.sample(s, uv).rgb, 1.0), gid);
-        return;
-    }
+    // preview live (orient == 0): pipeline sama, tapi sampel blur/glow dikurangi biar ringan
+    bool pv = P.orient < 0.5;
 
     // =====================================================
     // TAHAP 1 - LINEAR RGB: optik (softness, halation, bloom), exposure, white balance
     // =====================================================
     float3 col = toLinear(raw);
 
+    // rotasi acak per pixel: glow halus, bukan 16 titik hantu
+    float jr = hash12(float2(gid) * 0.37 + P.seed * 13.0) * 6.2831853;
     float3 blur = float3(0.0), glow = float3(0.0);
-    for (int i = 0; i < 16; i++) {
+    int N = pv ? 6 : 16;
+    for (int i = 0; i < N; i++) {
         float a = float(i) * 2.39996;
-        float rad = sqrt((float(i) + 0.5) / 16.0);
+        float rad = sqrt((float(i) + 0.5) / float(N));
         float2 dir = float2(cos(a), sin(a)) * rad * px;
+        float2 dirJ = float2(cos(a + jr), sin(a + jr)) * rad * px;
         blur += toLinearFast(inTex.sample(s, uv + dir * 0.004).rgb);
         // halation: mask highlight (dari luminance gamma) lalu blur
-        float3 g = inTex.sample(s, uv + dir * 0.035).rgb;
+        float3 g = inTex.sample(s, uv + dirJ * 0.035).rgb;
         glow += toLinearFast(g) * smoothstep(0.68, 1.0, dot(g, W));
     }
-    blur /= 16.0; glow /= 16.0;
+    blur /= float(N); glow /= float(N);
 
     // bloom: glow lebar, threshold lebih rendah, netral
     float3 bl = float3(0.0);
     if (P.bloom > 0.0) {
-        for (int i = 0; i < 12; i++) {
-            float a = float(i) * 2.39996 + 1.0;
-            float rad = sqrt((float(i) + 0.5) / 12.0);
+        int NB = pv ? 5 : 12;
+        for (int i = 0; i < NB; i++) {
+            float a = float(i) * 2.39996 + 1.0 + jr;
+            float rad = sqrt((float(i) + 0.5) / float(NB));
             float2 dir = float2(cos(a), sin(a)) * rad * px;
             float3 g = inTex.sample(s, uv + dir * 0.09).rgb;
             bl += toLinearFast(g) * smoothstep(0.55, 1.0, dot(g, W));
         }
-        bl /= 12.0;
+        bl /= float(NB);
     }
 
     col = mix(col, blur, saturate(P.soft * (0.4 + r2 * 2.5)));          // lens softness
@@ -198,7 +200,9 @@ kernel void film(texture2d<float, access::sample> inTex [[texture(0)]],
     // TAHAP 3 - GRAIN: ukuran campur (halus + kasar), variasi antar-channel,
     // intensitas ikut luminance (kuat di midtone/shadow, lemah di highlight)
     // =====================================================
-    float2 gres = float2(1100.0, 1100.0 * asp) / max(P.grainSize, 0.2);
+    // di preview resolusi layar jauh lebih kecil dari foto: kurangi jumlah sel biar butirnya setara
+    float gbase = pv ? min(1100.0, P.outSize.x * 0.8) : 1100.0;
+    float2 gres = float2(gbase, gbase * asp) / max(P.grainSize, 0.2);
     float2 gp1 = floor(q * gres);
     float2 gp2 = floor(q * gres * 0.5);
     float t = fract(P.time * 7.13) * 100.0;

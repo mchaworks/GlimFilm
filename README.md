@@ -5,4 +5,4 @@ Kamera film iOS (SwiftUI + AVFoundation + Metal). Build via GitHub Actions, inst
 - Push ke GitHub → tab Actions → download artifact `GlimFilm` → `GlimFilm.tipa`
 - Buka di TrollStore → Install
 
-Efek (per foto, Sources/Film.metal): linear-space optik (softness, halation, bloom, chromatic aberration), exposure, white balance, highlight roll-off, tone curve + black point, HSL mixer + vibrance, split tone, fade, vignette, grain (ukuran campur, per-channel, ikut luminance), light leak, debu. Preset di Sources/Presets.swift (Gold 200, Portra Soft, Superia 400 diambil dari artikel).
+Efek (per foto, Sources/Film.metal): linear-space optik, halation, bloom, chromatic aberration, highlight roll-off, tone curve, HSL mixer, split tone, grain, light leak, debu. Filter dipilih lewat dial di bawah shutter (geser kiri-kanan; geser ke bawah atau tunggu sebentar buat diringkas, tap kapsul buat buka lagi). Preset terakhir tersimpan.

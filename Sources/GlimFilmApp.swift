@@ -1,6 +1,8 @@
 import SwiftUI
 import MetalKit
 import AVFoundation
+import Photos
+import ImageIO
 
 @main
 struct GlimFilmApp: App {
@@ -13,11 +15,14 @@ final class CamModel: ObservableObject {
     let camera = CameraManager()
     let renderer: Renderer = Renderer()!
     private let work = DispatchQueue(label: "cam.process", qos: .userInitiated)
-    @Published var presetIndex = 0 {
-        didSet { renderer.params = Presets.all[presetIndex].params }
+    @Published var presetIndex = min(max(UserDefaults.standard.integer(forKey: "preset"), 0), Presets.all.count - 1) {
+        didSet {
+            renderer.params = Presets.all[presetIndex].params
+            UserDefaults.standard.set(presetIndex, forKey: "preset")
+        }
     }
     @Published var dateStamp = true
-    @Published var flash = false
+    @Published var flash = false { didSet { renderer.flashOn = flash } }
     @Published var zoom: CGFloat = 1   // kotak frame: foto di-crop segini
     @Published var ev = 0 { didSet { camera.setBias(Float(ev)) } }
     @Published var timer = 0
@@ -29,7 +34,7 @@ final class CamModel: ObservableObject {
     }
 
     init() {
-        renderer.params = Presets.all[0].params
+        renderer.params = Presets.all[presetIndex].params
         let r = renderer
         camera.onFrame = { r.push($0) }
         camera.onPhoto = { [weak self] pb, pos in self?.process(pb, pos) }
@@ -65,6 +70,7 @@ enum PhotoSaver {
     private static func render(_ size: CGSize, _ draw: (UIGraphicsImageRendererContext) -> Void) -> UIImage {
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
+        fmt.preferredRange = .standard   // sRGB 8-bit, jangan P3 biar warna nggak meleset
         return UIGraphicsImageRenderer(size: size, format: fmt).image(actions: draw)
     }
 
@@ -110,8 +116,31 @@ enum PhotoSaver {
                 }
             }
         }
-        if keep { UIImageWriteToSavedPhotosAlbum(out, nil, nil, nil) }
+        if keep { writeToLibrary(out) }
         return out
+    }
+
+    /// JPEG kualitas tinggi + EXIF tanggal, disimpan lewat PHPhotoLibrary
+    private static func writeToLibrary(_ img: UIImage) {
+        guard let cg = img.cgImage else { return }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return }
+        let df = DateFormatter()
+        df.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let props: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: 0.97,
+            kCGImagePropertyOrientation: 1,
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: df.string(from: Date())],
+        ]
+        CGImageDestinationAddImage(dest, cg, props as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return }
+        let jpeg = data as Data
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else { return }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: jpeg, options: nil)
+            }, completionHandler: nil)
+        }
     }
 }
 

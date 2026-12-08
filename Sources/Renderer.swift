@@ -1,5 +1,6 @@
 import MetalKit
 import CoreVideo
+import QuartzCore
 
 struct FilmParams {
     var exposure: Float = 0
@@ -48,6 +49,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let lock = NSLock()
     private var latest: CVPixelBuffer?
     var params = FilmParams()
+    var flashOn = false   // efek flash di preview cuma kalau tombol flash nyala
 
     init?(device dev: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         guard let d = dev,
@@ -103,7 +105,12 @@ final class Renderer: NSObject, MTKViewDelegate {
               let drawable = view.currentDrawable,
               let cb = queue.makeCommandBuffer()
         else { return }
-        let p = FilmParams()   // preview polos, efek cuma di hasil foto
+        var p = params          // preview live: efek preset yang sama
+        p.orient = 0
+        p.crop = 1
+        if !flashOn { p.flash = 0 }
+        // grain "berkedip" ~10 fps biar kerasa film, nggak noisy
+        p.time = Float(((CACurrentMediaTime() * 10).rounded(.down) / 10).truncatingRemainder(dividingBy: 100))
         encode(cb, input: r.0, output: drawable.texture, params: p)
         let keep = r.1
         cb.addCompletedHandler { _ in _ = keep }
@@ -138,7 +145,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
         let info = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bpr,
-                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider,
+                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider,
                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
