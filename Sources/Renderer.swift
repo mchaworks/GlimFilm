@@ -106,8 +106,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     func renderStill(_ pb: CVPixelBuffer, params: FilmParams, square: Bool) -> CGImage? {
         guard let r = texture(from: pb), let cb = queue.makeCommandBuffer() else { return nil }
         // buffer foto landscape: lebar = sisi panjang
-        let h = Int(Float(r.0.height) * params.crop)
-        let w = square ? h : Int(Float(r.0.width) * params.crop)
+        let h = square ? r.0.height : min(r.0.height, r.0.width * 2 / 3)
+        let w = square ? h : r.0.width
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         desc.usage = [.shaderRead, .shaderWrite]
         desc.storageMode = .shared

@@ -18,7 +18,7 @@ final class CamModel: ObservableObject {
     }
     @Published var dateStamp = true
     @Published var flash = false
-    @Published var zoom = 0
+    @Published var zoom: CGFloat = 1 { didSet { camera.setZoom(zoom) } }
     @Published var ev = 0 { didSet { camera.setBias(Float(ev)) } }
     @Published var timer = 0
     @Published var multi = false { didSet { if !multi { first = nil } } }
@@ -27,8 +27,6 @@ final class CamModel: ObservableObject {
     @Published var shots = UserDefaults.standard.integer(forKey: "shots") {
         didSet { UserDefaults.standard.set(shots, forKey: "shots") }
     }
-    let focals = [24, 35, 50, 85]
-    var crop: CGFloat { 24 / CGFloat(focals[zoom]) }
 
     init() {
         renderer.params = Presets.all[0].params
@@ -41,7 +39,6 @@ final class CamModel: ObservableObject {
         DispatchQueue.main.async {
             let look = Presets.all[self.presetIndex]
             var p = look.params
-            p.crop = Float(self.crop)
             p.orient = pos == .front ? 2 : 1
             if !self.flash { p.flash = 0 }
             let ds = self.dateStamp, number = self.shots + 1

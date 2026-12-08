@@ -74,6 +74,14 @@ final class CameraManager: NSObject, ObservableObject,
         }
     }
 
+    func setZoom(_ z: CGFloat) {
+        sessionQueue.async {
+            guard let d = self.input?.device, (try? d.lockForConfiguration()) != nil else { return }
+            d.videoZoomFactor = max(1, min(d.activeFormat.videoMaxZoomFactor, z))
+            d.unlockForConfiguration()
+        }
+    }
+
     func setBias(_ v: Float) {
         sessionQueue.async {
             guard let d = self.input?.device, (try? d.lockForConfiguration()) != nil else { return }
